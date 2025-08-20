@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PostIt</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300,400,600,700&display=swap" rel="stylesheet" />
+  <style>
+    :root{
+      --bg-gradient: linear-gradient(135deg,#f6d365 0%,#fda085 100%);
+      --card-bg: rgba(255,255,255,0.9);
+      --glass-shadow: 0 8px 32px rgba(31,38,135,0.37);
+      --accent: #ff7e6b;
+      --text:#333;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;font-family:'Poppins',sans-serif}
+    body{background:var(--bg-gradient);min-height:100vh;display:flex;align-items:center;justify-content:center}
+
+    /* loader */
+    #loader{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;color:#fff;font-size:1.2rem}
+    #loader .spinner{border:4px solid rgba(255,255,255,0.3);border-top:4px solid #fff;border-radius:50%;width:40px;height:40px;animation:spin .8s linear infinite;margin-right:10px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .progress-bar{height:6px;background:var(--accent);border-radius:3px;transition:width .2s linear}
+    .progress-track{width:100%;background:rgba(0,0,0,0.06);height:6px;border-radius:3px;overflow:hidden}
+
+    .card{background:var(--card-bg);box-shadow:var(--glass-shadow);border-radius:20px;padding:30px;width:95%;max-width:650px;margin:20px auto}
+    .hidden{display:none}
+    h1{color:var(--text);margin-bottom:20px}
+    .input-text{width:100%;padding:14px 18px;margin:10px 0;border:1px solid #ddd;border-radius:20px;transition:border-color .3s}
+    .input-text:focus{border-color:var(--accent)}
+    .btn{width:100%;padding:16px 0;margin:12px 0;background:var(--accent);color:#fff;border:none;border-radius:30px;font-weight:600;cursor:pointer;transition:background .3s}
+    .btn:hover{background:#e66b57}
+    .link{text-align:center;color:var(--accent);cursor:pointer;font-size:.9rem;margin-top:8px}
+    .input-group{position:relative}
+    .toggle-password{position:absolute;right:18px;top:50%;transform:translateY(-50%);cursor:pointer}
+    .hint{font-size:.8rem;color:#555;margin:4px 0 10px}
+    .error{color:red;font-size:.85rem;min-height:1.2em;margin-bottom:6px}
+
+    .app-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .user-info{font-size:.9rem;color:var(--text)}
+    .user-info button{margin-left:10px;padding:6px 12px;font-size:.8rem}
+
+    .container{position:relative;background:rgba(255,255,255,0.85);backdrop-filter:blur(10px);border-radius:20px;box-shadow:var(--glass-shadow);padding:30px;width:95%;max-width:900px;margin:auto;animation:fadeIn 1s ease;overflow:auto;max-height:80vh}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    .swipe-indicator{display:flex;justify-content:center;margin-bottom:15px}
+    .dot{width:10px;height:10px;border-radius:50%;background:#ddd;margin:0 5px;transition:background .3s}
+    .dot.active{background:var(--accent)}
+
+    .nav-arrow{position:fixed;top:50%;transform:translateY(-50%);font-size:2.5rem;color:#fff;text-shadow:0 0 5px rgba(0,0,0,0.7);cursor:pointer;user-select:none;z-index:1001;padding:8px 12px}
+    .nav-arrow.left{left:8px}
+    .nav-arrow.right{right:8px}
+
+    section{display:none;flex-direction:column;align-items:center}
+    section.active{display:flex}
+    video,img,canvas{width:100%;max-width:100%;border-radius:15px;box-shadow:var(--glass-shadow);margin-bottom:15px}
+
+    #editSection .controls{max-height:70vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,0.95);border-top:1px solid #ddd;padding:20px}
+    .edit-controls{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:15px}
+    .edit-controls .btn{flex:1 1 calc(50% - 10px)}
+    .filters{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-bottom:15px}
+    .history-controls,.final-actions{display:flex;gap:10px;margin-top:10px}
+    .history-controls .btn,.final-actions .btn{flex:1}
+
+    /* CROP: wrapper contains the image and overlay canvas positioned exactly on top */
+    #cropSection{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(255,255,255,0.95);display:none;z-index:10000;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+    .crop-wrapper{position:relative; display:inline-block; border-radius:8px; box-shadow:var(--glass-shadow);}
+    #cropPreviewImg{display:block; border-radius:8px; max-height:80vh; width:auto; max-width:95%;}
+    #cropCanvas{position:absolute; left:0; top:0; border-radius:8px; touch-action:none; cursor:crosshair;}
+    .crop-controls{margin-top:10px;width:90%;display:flex;gap:10px;justify-content:center}
+
+    /* GALLERY & LOADER */
+    #gallerySection{position:relative;width:100%}
+    #gallerySection .gallery-loading{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(255,255,255,0.85);display:flex;align-items:flex-start;justify-content:center;z-index:500;color:var(--text);padding-top:24px}
+    #gallerySection .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:15px;width:100%}
+    .gallery-item{position:relative;padding:8px;background:rgba(255,255,255,0.95);border-radius:10px}
+    .gallery-item img{width:100%;border-radius:10px;display:block}
+    .delete-btn{background:red;color:#fff;border:none;margin-top:8px;padding:6px;border-radius:6px;cursor:pointer;width:100%;font-size:.8rem}
+    .tag-badges{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    .tag-badges .tag{font-size:.72rem;padding:4px 8px;background:rgba(255,126,107,0.12);color:var(--accent);border-radius:8px}
+    .tag-badges .best-tag{font-size:.78rem;padding:6px 10px;background:var(--accent);color:#fff;border-radius:12px;font-weight:700}
+
+    #deleteModal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:10001}
+    #deleteModal .modal-content{position:relative;background:#fff;padding:20px;border-radius:10px;width:90%;max-width:340px;text-align:center}
+    #deleteModal .modal-content .progress-track{margin-bottom:10px;display:none}
+    #deleteModal label{display:flex;align-items:center;margin:15px 0}
+    #deleteModal input[type=checkbox]{margin-right:10px}
+    #deleteModal .btn{width:auto;margin:5px;padding:10px 20px}
+
+    #policyOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:100000;padding:20px}
+    .policy-card{width:95%;max-width:760px;max-height:90vh;overflow:auto;background:#fff;border-radius:20px;box-shadow:var(--glass-shadow);padding:28px}
+    .policy-card h2{color:var(--text);margin-bottom:8px}
+    .policy-meta{font-size:.85rem;color:#666;margin-bottom:12px}
+    .policy-body{color:#333;font-size:.95rem;line-height:1.6;text-align:left}
+    .policy-body ul{margin:8px 0 0 18px}
+    .policy-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+    .policy-actions .btn{flex:1;min-width:180px}
+    .policy-consent{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:.9rem}
+
+    /* Instructions modal */
+    #instructionsModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);z-index:110000;padding:20px}
+    .instr-card{width:95%;max-width:720px;background:#fff;border-radius:12px;padding:20px;box-shadow:var(--glass-shadow);line-height:1.5}
+    .instr-card h3{margin-bottom:8px}
+    .instr-card ol{margin-left:18px}
+
+    /* ANALYSIS specific */
+    #analysisSection{position:relative;width:100%}
+    #analysisSection .analysis-loading{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(255,255,255,0.85);display:flex;align-items:flex-start;justify-content:center;z-index:500;color:var(--text);padding-top:24px}
+    #analysisSection .analysis-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:15px;width:100%}
+    .analyze-btn{background:#2b8cff;color:#fff;border:none;margin-top:8px;padding:6px;border-radius:6px;cursor:pointer;width:100%;font-size:.8rem}
+    .analysis-panel{display:flex;flex-direction:column;gap:12px;margin-top:12px;background:rgba(255,255,255,0.95);padding:12px;border-radius:10px}
+    .metrics-row{display:flex;gap:10px;flex-wrap:wrap}
+    .metric{flex:1;padding:10px;border-radius:8px;background:#fff;border:1px solid #eee;text-align:center}
+    .metric strong{display:block;font-size:1.1rem}
+    .recommendation{padding:10px;border-radius:8px;background:linear-gradient(90deg,#fff7f5,#fff);border:1px solid #ffd6cc}
+    .charts-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    @media(max-width:700px){ .charts-row{grid-template-columns:1fr} }
+
+    /* Analysis modal (separate overlay) */
+    #analysisModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:100002;padding:20px}
+    #analysisModal .analysis-modal-content{width:95%;max-width:940px;background:#fff;border-radius:12px;padding:18px;max-height:88vh;overflow:auto;box-shadow:var(--glass-shadow)}
+  </style>
+
+  <!-- Chart.js for graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <div id="loader">
+    <div class="spinner"></div>Initializing...
+  </div>
+
+  <!-- POLICY (unchanged) -->
+  <div id="policyOverlay" aria-modal="true" role="dialog">
+    <div class="policy-card">
+      <h2>Privacy & Usage Policy</h2>
+      <div class="policy-meta">Last updated: Aug 19, 2025</div>
+      <div class="policy-body">
+        <p><strong>Welcome to PostIt.</strong> To use this site, you must accept the policy below.</p>
+        <ul>
+          <li><strong>Camera & Files:</strong> We request camera access and allow image uploads to let you capture and edit pictures.</li>
+          <li><strong>Data Storage:</strong> Your images, title, tags, optional YouTube link, materials, timestamp, and artist name are saved to our database. Your username and password are also stored in the database for sign-in.</li>
+          <li><strong>Local Storage:</strong> We use your browsers localStorage to keep you signed in and to remember that you accepted this policy.</li>
+          <li><strong>Your Responsibility:</strong> Do not upload sensitive or illegal content. Only upload images you have the right to share. If violated we have the rights to BAN your account</li>
+          <li><strong>Security:</strong>  avoid reusing real passwords you use elsewhere.</li>
+          <li><strong>Removal:</strong> You can delete your own uploaded images in the gallery.</li>
+        </ul>
+        <p style="margin-top:10px;">By continuing, you confirm that you agree to our policy.</p>
+
+        <label class="policy-consent">
+          <input type="checkbox" id="policyAgree" />
+          I have read and agree to the Privacy & Usage Policy.
+        </label>
+
+        <div class="policy-actions">
+          <button id="acceptPolicyBtn" class="btn" disabled>Accept & Continue</button>
+          <button id="declinePolicyBtn" class="btn" style="background:#bbb;">Decline</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AUTH -->
+  <div id="authCard" class="card">
+    <h1 id="form-title">Sign In</h1>
+    <div id="error" class="error"></div>
+    <input id="username" class="input-text" placeholder="Username"/>
+    <div class="input-group">
+      <input id="password" type="password" class="input-text" placeholder="Password"/>
+      <span id="togglePwd" class="toggle-password"> (&lt;0&gt;) </span>
+    </div>
+    <div id="password-hint" class="hint" style="display:none;">Must be =8 chars, mix cases, numbers & symbols.</div>
+    <button id="actionBtn" class="btn">Sign In</button>
+    <div id="switchMode" class="link">Don't have an account? Sign Up</div>
+  </div>
+
+  <!-- APP -->
+  <div id="appCard" class="card hidden">
+    <div class="app-header">
+      <h1>PostIt App</h1>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div id="userInfo" class="user-info"></div>
+        <button id="instructionsBtn" class="btn" style="width:auto;padding:8px 12px;border-radius:12px;">Instructions</button>
+      </div>
+    </div>
+
+    <div class="nav-arrow left"  id="arrowLeft">&#9664;</div>
+    <div class="nav-arrow right" id="arrowRight">&#9654;</div>
+
+    <div class="container">
+      <!-- added one more dot for analysis -->
+      <div class="swipe-indicator"><span class="dot active"></span><span class="dot"></span><span class="dot"></span></div>
+
+      <section id="mainSection" class="active">
+        <video id="video" autoplay playsinline></video>
+        <button id="switchCamera" class="btn">Switch Camera</button>
+        <button id="captureBtn" class="btn">Capture</button>
+        <input type="file" id="fileInput" accept="image/*" class="input-text"/>
+      </section>
+
+      <section id="previewSection">
+        <img id="preview" src="" alt="Preview"/>
+        <input id="drawingName" class="input-text" placeholder="Drawing name"/>
+        <input id="searchBox" class="input-text" placeholder="Tags, comma-sep"/>
+        <input id="tutorialLink" class="input-text" placeholder="YouTube link (opt)"/>
+        <textarea id="materialsRequired" class="input-text" rows="3" placeholder="Materials, comma-sep"></textarea>
+        <button id="toEditBtn" class="btn">Edit</button>
+        <button id="uploadBtn" class="btn">Upload</button>
+        <button id="backToMain1" class="btn">Back</button>
+        <div id="uploadProgress" style="display:none;"><div style="width:0%;height:6px;background:var(--accent);border-radius:3px;"></div></div>
+        <div id="status"></div>
+      </section>
+
+      <section id="editSection">
+        <canvas id="editCanvas"></canvas>
+        <div class="controls">
+          <div class="edit-controls">
+            <button id="rotateBtn" class="btn">Rotate</button>
+            <button id="grayBtn" class="btn">Grayscale</button>
+            <button id="cropBtn" class="btn">Crop</button>
+          </div>
+          <div class="filters">
+            <label>Bright <input type="range" id="brightSlider" min="0" max="200" value="100"/></label>
+            <label>Contrast <input type="range" id="contrastSlider" min="0" max="200" value="100"/></label>
+            <label>Saturate <input type="range" id="saturateSlider" min="0" max="200" value="100"/></label>
+            <label>Hue <input type="range" id="hueSlider" min="0" max="360" value="0"/></label>
+            <label>Sepia <input type="range" id="sepiaSlider" min="0" max="100" value="0"/></label>
+            <label>Invert <input type="range" id="invertSlider" min="0" max="100" value="0"/></label>
+            <label>Blur <input type="range" id="blurSlider" min="0" max="10" value="0"/></label>
+          </div>
+          <div class="history-controls">
+            <button id="undoBtn" class="btn" disabled>Undo</button>
+            <button id="redoBtn" class="btn" disabled>Redo</button>
+          </div>
+          <div class="final-actions">
+            <button id="okBtn" class="btn">Done</button>
+            <button id="backToPreview" class="btn">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="gallerySection">
+        <input id="gallerySearch" class="input-text" placeholder="Search drawings (fuzzy)"/>
+        <div class="gallery-loading" id="galleryLoading">
+          <div class="progress-track" style="width:80%;max-width:420px;">
+            <div id="galleryProgressBar" class="progress-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="gallery-grid" id="galleryGrid"></div>
+      </section>
+
+      <!-- ANALYSIS SECTION (new) -->
+      <section id="analysisSection">
+        <input id="analysisSearch" class="input-text" placeholder="Search drawings to analyze (fuzzy)"/>
+        <div class="analysis-loading" id="analysisLoading">
+          <div class="progress-track" style="width:80%;max-width:420px;">
+            <div id="analysisProgressBar" class="progress-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="analysis-grid" id="analysisGrid"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- CROP SECTION: uses an <img> underneath and a canvas overlay on top -->
+  <div id="cropSection" aria-hidden="true">
+    <div class="crop-wrapper" id="cropWrapper">
+      <img id="cropPreviewImg" src="" alt="Crop preview">
+      <canvas id="cropCanvas"></canvas>
+    </div>
+    <div class="crop-controls">
+      <button id="confirmCropBtn" class="btn">Confirm Crop</button>
+      <button id="cancelCropBtn" class="btn">Cancel Crop</button>
+    </div>
+  </div>
+
+  <!-- delete modal -->
+  <div id="deleteModal">
+    <div class="modal-content">
+      <div class="progress-track" id="deleteProgressTrack" style="display:none;">
+        <div id="deleteProgressBar" class="progress-bar" style="width:0%"></div>
+      </div>
+      <p id="deleteModalText">Are you sure you want to delete this drawing?</p>
+      <label><input type="checkbox" id="confirmCheckbox"/> Yes, delete permanently</label>
+      <button id="confirmDeleteBtn" class="btn" disabled>Confirm</button>
+      <button id="cancelDeleteBtn" class="btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- ANALYSIS MODAL (separate overlay) -->
+  <div id="analysisModal" role="dialog" aria-modal="true">
+    <div class="analysis-modal-content">
+      <div id="analysisDisplay" class="analysis-panel">
+        <div style="display:flex;gap:12px;align-items:center;">
+          <img id="analysisImg" src="" alt="analysis" style="width:140px;height:140px;object-fit:cover;border-radius:8px"/>
+          <div style="flex:1">
+            <div style="font-weight:700" id="analysisTitle">Title</div>
+            <div style="color:#666;font-size:.9rem" id="analysisUploaded">Uploaded: —</div>
+          </div>
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric"><small>Views</small><strong id="mViews">0</strong></div>
+          <div class="metric"><small>Likes</small><strong id="mLikes">0</strong></div>
+          <div class="metric"><small>Followers</small><strong id="mFollowers">0</strong></div>
+          <div class="metric"><small>Conv. Rate</small><strong id="mConv">0%</strong></div>
+        </div>
+
+        <div class="recommendation" id="analysisRecommendation">Recommendation: —</div>
+
+        <div class="charts-row">
+          <div>
+            <canvas id="lineChart" height="200"></canvas>
+          </div>
+          <div>
+            <canvas id="pieChart" height="200"></canvas>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button id="shareTipsBtn" class="btn" style="width:auto;padding:8px 12px;border-radius:10px">Share & Promote Tips</button>
+          <button id="improveTipsBtn" class="btn" style="width:auto;padding:8px 12px;border-radius:10px">Improve Image Tips</button>
+          <button id="closeAnalysisBtn" class="btn" style="width:auto;padding:8px 12px;border-radius:10px">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Instructions modal -->
+  <div id="instructionsModal" role="dialog" aria-modal="true">
+    <div class="instr-card">
+      <h3>How to use PostIt</h3>
+      <ol>
+        <li>Sign in or create an account. We highly recommend you to not use your real password.</li>
+        <li>You can capture drawings with the camera or upload an image from your device.</li>
+        <li>Click <strong>Edit</strong> to adjust filters and rotate.</li>
+        <li>Click <strong>Crop</strong>, drag to select the portion you want, then click confirm.</li>
+        <li>Enter a name and tags(COMMA SEPERATED (FOR EG A,B,C)) , optionally add a YouTube link and materials(COMMA SEPERATED (FOR EG D,E,F)), then click Upload.</li>
+        <li>Open the Gallery (right arrow) to see your uploads; use the textbox to search to find drawings.</li>
+      </ol>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px">
+        <button id="closeInstr" class="btn" style="width:auto;padding:8px 14px;border-radius:10px">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getFirestore, collection, query, where, getDocs, addDoc, deleteDoc, doc as firestoreDoc } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+    import Fuse from "https://cdn.jsdelivr.net/npm/fuse.js@6.6.2/dist/fuse.esm.js";
+
+    initializeApp({
+      apiKey:    "AIzaSyCVYKqfuMcOae4NmpsYwFHQpaPLHLCzqQ",
+      authDomain:"postitapp-9f5e1.firebaseapp.com",
+      projectId: "postitapp-9f5e1"
+    });
+    const db = getFirestore();
+    const usersRef = collection(db,"users");
+    const imagesRef = collection(db,"images");
+
+    // ELEMENTS
+    const loader = document.getElementById("loader");
+    const authCard = document.getElementById("authCard");
+    const appCard = document.getElementById("appCard");
+    const formTitle = document.getElementById("form-title");
+    const errorDiv = document.getElementById("error");
+    const userInput = document.getElementById("username");
+    const passInput = document.getElementById("password");
+    const togglePwd = document.getElementById("togglePwd");
+    const pwdHint = document.getElementById("password-hint");
+    const actionBtn = document.getElementById("actionBtn");
+    const switchMode = document.getElementById("switchMode");
+    const userInfoDiv = document.getElementById("userInfo");
+    const instructionsBtn = document.getElementById("instructionsBtn");
+    const instructionsModal = document.getElementById("instructionsModal");
+    const closeInstr = document.getElementById("closeInstr");
+
+    const sections = { main: document.getElementById("mainSection"), preview: document.getElementById("previewSection"), edit: document.getElementById("editSection"), gallery: document.getElementById("gallerySection"), analysis: document.getElementById("analysisSection") };
+    const dots = document.querySelectorAll(".dot");
+    const arrowLeft = document.getElementById("arrowLeft");
+    const arrowRight = document.getElementById("arrowRight");
+
+    const video = document.getElementById("video");
+    const switchCam = document.getElementById("switchCamera");
+    const captureBtn = document.getElementById("captureBtn");
+    const fileInput = document.getElementById("fileInput");
+    const previewImg = document.getElementById("preview");
+
+    const editCanvas = document.getElementById("editCanvas");
+    const ctx = editCanvas.getContext("2d");
+    const rotateBtn = document.getElementById("rotateBtn");
+    const grayBtn = document.getElementById("grayBtn");
+    const cropBtn = document.getElementById("cropBtn");
+    const toEditBtn = document.getElementById("toEditBtn");
+    const okBtn = document.getElementById("okBtn");
+    const backPrev = document.getElementById("backToPreview");
+    const undoBtn = document.getElementById("undoBtn");
+    const redoBtn = document.getElementById("redoBtn");
+
+    const brightSlider = document.getElementById("brightSlider");
+    const contrastSlider = document.getElementById("contrastSlider");
+    const saturateSlider = document.getElementById("saturateSlider");
+    const hueSlider = document.getElementById("hueSlider");
+    const sepiaSlider = document.getElementById("sepiaSlider");
+    const invertSlider = document.getElementById("invertSlider");
+    const blurSlider = document.getElementById("blurSlider");
+
+    const uploadBtn = document.getElementById("uploadBtn");
+    const statusDiv = document.getElementById("status");
+    const progress = document.getElementById("uploadProgress");
+
+    const galleryGrid = document.getElementById("galleryGrid");
+    const galleryLoading = document.getElementById("galleryLoading");
+    const galleryProgressBar = document.getElementById("galleryProgressBar");
+    const gallerySearch = document.getElementById("gallerySearch");
+
+    const deleteModal = document.getElementById("deleteModal");
+    const deleteModalText = document.getElementById("deleteModalText");
+    const deleteProgressTrack = document.getElementById("deleteProgressTrack");
+    const deleteProgressBar = document.getElementById("deleteProgressBar");
+    const confirmCheckbox = document.getElementById("confirmCheckbox");
+    const confirmDeleteBtn = document.getElementById("confirmDeleteBtn");
+    const cancelDeleteBtn = document.getElementById("cancelDeleteBtn");
+
+    // ANALYSIS elements
+    const analysisGrid = document.getElementById("analysisGrid");
+    const analysisLoading = document.getElementById("analysisLoading");
+    const analysisProgressBar = document.getElementById("analysisProgressBar");
+    const analysisSearch = document.getElementById("analysisSearch");
+
+    // modal elements (analysis shown in separate modal)
+    const analysisModal = document.getElementById("analysisModal");
+    const analysisDisplay = document.getElementById("analysisDisplay");
+    const analysisImg = document.getElementById("analysisImg");
+    const analysisTitle = document.getElementById("analysisTitle");
+    const analysisUploaded = document.getElementById("analysisUploaded");
+    const mViews = document.getElementById("mViews");
+    const mLikes = document.getElementById("mLikes");
+    const mFollowers = document.getElementById("mFollowers");
+    const mConv = document.getElementById("mConv");
+    const analysisRecommendation = document.getElementById("analysisRecommendation");
+    const closeAnalysisBtn = document.getElementById("closeAnalysisBtn");
+    const shareTipsBtn = document.getElementById("shareTipsBtn");
+    const improveTipsBtn = document.getElementById("improveTipsBtn");
+
+    let lineChart = null, pieChart = null;
+
+    // CROP elements
+    const cropSection = document.getElementById("cropSection");
+    const cropWrapper = document.getElementById("cropWrapper");
+    const cropPreviewImg = document.getElementById("cropPreviewImg");
+    const cropCanvas = document.getElementById("cropCanvas");
+    const cropCtx = cropCanvas.getContext("2d");
+    const confirmCropBtn = document.getElementById("confirmCropBtn");
+    const cancelCropBtn = document.getElementById("cancelCropBtn");
+
+    // policy
+    const policyOverlay = document.getElementById("policyOverlay");
+    const policyAgree = document.getElementById("policyAgree");
+    const acceptPolicyBtn = document.getElementById("acceptPolicyBtn");
+    const declinePolicyBtn = document.getElementById("declinePolicyBtn");
+    const POLICY_KEY = "policyAccepted_v1";
+
+    // state
+    let isSignIn = true;
+    let facingMode = "environment";
+    let currentBlob = null;
+    let deleteTargetId = null;
+    let prevSection = null;
+
+    function ensurePolicy(){
+      const accepted = localStorage.getItem(POLICY_KEY) === "true";
+      if(!accepted) policyOverlay.style.display = "flex"; else policyOverlay.style.display = "none";
+      return accepted;
+    }
+    policyAgree?.addEventListener("change", ()=> acceptPolicyBtn.disabled = !policyAgree.checked );
+    acceptPolicyBtn?.addEventListener("click", ()=> { localStorage.setItem(POLICY_KEY,"true"); policyOverlay.style.display="none"; if(localStorage.getItem("currentUser")) showApp(); else { authCard.classList.remove("hidden"); appCard.classList.add("hidden"); } });
+    declinePolicyBtn?.addEventListener("click", ()=> alert("You must accept the policy to use PostIt."));
+
+    function showSection(sec){
+      const cur = document.querySelector("section.active");
+      if(cur && cur !== sec) prevSection = cur;
+      Object.values(sections).forEach(s=>s.classList.remove("active"));
+      sec.classList.add("active");
+      dots.forEach(d=>d.classList.remove("active"));
+      if(sec === sections.main) dots[0].classList.add("active");
+      if(sec === sections.gallery) { dots[1].classList.add("active"); initGalleryOnce(); }
+      if(sec === sections.analysis) { dots[2].classList.add("active"); initAnalysisOnce(); }
+    }
+
+    function startCamera(){
+      navigator.mediaDevices.getUserMedia({video:{facingMode}}).then(s=> video.srcObject = s ).catch(()=> alert("Camera unavailable; please use file input."));
+    }
+    arrowLeft.onclick = ()=> showSection(prevSection || sections.main);
+    // right arrow goes to Analysis
+    arrowRight.onclick = ()=> showSection(sections.analysis);
+    switchCam.onclick = ()=> { facingMode = (facingMode === "environment") ? "user" : "environment"; startCamera(); };
+
+    togglePwd.onclick = ()=> passInput.type = passInput.type === "password" ? "text" : "password";
+    switchMode.onclick = ()=> {
+      isSignIn = !isSignIn;
+      formTitle.textContent = isSignIn ? "Sign In" : "Sign Up";
+      actionBtn.textContent = isSignIn ? "Sign In" : "Sign Up";
+      switchMode.textContent = isSignIn ? "Don't have an account? Sign Up" : "Already have an account? Sign In";
+      pwdHint.style.display = isSignIn ? "none" : "block"; errorDiv.textContent = ""; passInput.value = "";
+    };
+
+    actionBtn.onclick = async ()=>{
+      const u = userInput.value.trim(), p = passInput.value;
+      errorDiv.textContent = "";
+      if(!u || !p){ errorDiv.textContent = "Fill both fields."; return; }
+      if(u === p){ errorDiv.textContent = "Username and password cannot match."; return; }
+      if(!isSignIn){
+        const ok = /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*]).{8,}/.test(p);
+        if(!ok){ errorDiv.textContent = "Password must be =8 chars, mix cases, numbers & symbols."; return; }
+      }
+      const snap = await getDocs(query(usersRef, where("username","==",u)));
+      if(isSignIn){
+        if(snap.empty){ errorDiv.textContent = "No such user."; return; }
+        if(snap.docs[0].data().password !== p){ errorDiv.textContent = "Incorrect password."; return; }
+      } else {
+        if(!snap.empty){ errorDiv.textContent = "Username taken."; return; }
+        await addDoc(usersRef,{ username: u, password: p });
+      }
+      localStorage.setItem("currentUser", u);
+      showApp();
+    };
+
+    function showApp(){
+      const u = localStorage.getItem("currentUser");
+      userInfoDiv.innerHTML = `Hello, <strong>${u}</strong>
+        <button id="logoutBtn" class="btn" style="width:auto;padding:6px 12px;font-size:.8rem">Log Out</button>`;
+      document.getElementById("logoutBtn").onclick = ()=> { localStorage.removeItem("currentUser"); location.reload(); };
+      authCard.classList.add("hidden");
+      appCard.classList.remove("hidden");
+      startCamera();
+    }
+
+    window.addEventListener("load", ()=> {
+      setTimeout(()=> loader.style.display = "none", 300);
+      if(!ensurePolicy()){ authCard.classList.add("hidden"); appCard.classList.add("hidden"); return; }
+      if(localStorage.getItem("currentUser")) showApp(); else authCard.classList.remove("hidden");
+    });
+
+    // CAPTURE & PREVIEW
+    captureBtn.onclick = ()=>{
+      const c = document.createElement("canvas");
+      c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext("2d").drawImage(video,0,0);
+      c.toBlob(b=>{
+        currentBlob = b;
+        previewImg.src = URL.createObjectURL(b);
+        showSection(sections.preview);
+      });
+    };
+    fileInput.onclick = ()=> fileInput.value = "";
+    fileInput.onchange = e=>{
+      if(!e.target.files[0]) return;
+      currentBlob = e.target.files[0];
+      previewImg.src = URL.createObjectURL(currentBlob);
+      showSection(sections.preview);
+    };
+    document.getElementById("backToMain1").onclick = ()=> showSection(sections.main);
+
+    // EDIT canvas & state
+    let states = [], currentIndex = -1;
+    function captureState(){
+      const s = { angle: current.angle, gray: current.gray, filters: { bright: brightSlider.value, contrast: contrastSlider.value, saturate: saturateSlider.value, hue: hueSlider.value, sepia: sepiaSlider.value, invert: invertSlider.value, blur: blurSlider.value } };
+      states = states.slice(0, currentIndex + 1);
+      states.push(s);
+      currentIndex = states.length - 1;
+      updateUndoRedoButtons();
+    }
+    function applyState(s){
+      current.angle = s.angle; current.gray = s.gray;
+      brightSlider.value = s.filters.bright; contrastSlider.value = s.filters.contrast; saturateSlider.value = s.filters.saturate;
+      hueSlider.value = s.filters.hue; sepiaSlider.value = s.filters.sepia; invertSlider.value = s.filters.invert; blurSlider.value = s.filters.blur;
+      drawCanvas(); updateUndoRedoButtons();
+    }
+    function updateUndoRedoButtons(){ undoBtn.disabled = currentIndex <= 0; redoBtn.disabled = currentIndex >= states.length - 1; }
+    undoBtn.onclick = ()=>{ if(currentIndex > 0){ currentIndex--; applyState(states[currentIndex]); } };
+    redoBtn.onclick = ()=>{ if(currentIndex < states.length - 1){ currentIndex++; applyState(states[currentIndex]); } };
+
+    const current = { angle: 0, gray: false };
+    function drawCanvas(){
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = previewImg.src;
+      img.onload = ()=>{
+        const isRot = current.angle % 180 !== 0;
+        const w = isRot ? img.height : img.width;
+        const h = isRot ? img.width : img.height;
+        editCanvas.width = w; editCanvas.height = h;
+        ctx.save();
+        ctx.clearRect(0,0,w,h);
+        ctx.translate(w/2,h/2);
+        ctx.rotate(current.angle * Math.PI/180);
+        ctx.filter = (current.gray ? "grayscale(100%) " : "") +
+          `brightness(${brightSlider.value}%) contrast(${contrastSlider.value}%) saturate(${saturateSlider.value}%) hue-rotate(${hueSlider.value}deg) sepia(${sepiaSlider.value}%) invert(${invertSlider.value}%) blur(${blurSlider.value}px)`;
+        ctx.drawImage(img, -img.width/2, -img.height/2);
+        ctx.restore();
+      };
+    }
+
+    toEditBtn.onclick = ()=> {
+      current.angle = 0; current.gray = false;
+      [brightSlider, contrastSlider, saturateSlider, hueSlider, sepiaSlider, invertSlider, blurSlider].forEach(s=> s.value = s.defaultValue);
+      states = []; currentIndex = -1; drawCanvas(); setTimeout(captureState, 50); showSection(sections.edit);
+    };
+    rotateBtn.onclick = ()=> { current.angle = (current.angle + 90) % 360; drawCanvas(); captureState(); };
+    grayBtn.onclick = ()=> { current.gray = !current.gray; drawCanvas(); captureState(); };
+    [brightSlider, contrastSlider, saturateSlider, hueSlider, sepiaSlider, invertSlider, blurSlider].forEach(slider => { slider.oninput = drawCanvas; slider.onchange = captureState; });
+
+    // CROP LOGIC (new: image under canvas overlay)
+    cropBtn.onclick = ()=> {
+      captureState();
+
+      // prepare preview image (underlay) using current editCanvas pixels
+      cropPreviewImg.src = editCanvas.toDataURL();
+
+      // set canvas pixel dimensions equal to editCanvas (true image size)
+      cropCanvas.width = editCanvas.width;
+      cropCanvas.height = editCanvas.height;
+
+      // size DOM elements so they scale visually while preserving mapping (getLoc maps client coords to canvas pixels)
+      cropPreviewImg.style.width = ""; // allow CSS to scale
+      cropPreviewImg.style.height = "";
+      cropCanvas.style.width = cropPreviewImg.style.width = ""; // let CSS max-height rule handle fit
+
+      // ensure cropWrapper measured at runtime; the canvas overlay will cover the image visually because it is absolutely positioned
+      // position overlay exactly (top/left 0) — CSS ensures it sits above the image.
+      // clear overlay
+      cropCtx.clearRect(0,0,cropCanvas.width,cropCanvas.height);
+
+      // draw full translucent overlay initially
+      cropCtx.save();
+      cropCtx.globalCompositeOperation = 'source-over';
+      cropCtx.fillStyle = "rgba(0,0,0,0.45)";
+      cropCtx.fillRect(0,0,cropCanvas.width,cropCanvas.height);
+      cropCtx.restore();
+
+      cropSection.style.display = "flex";
+      cropSection.setAttribute('aria-hidden', 'false');
+      sections.edit.classList.remove("active");
+
+      let start = null, end = null, dragging = false;
+
+      function getLoc(ev){
+        const r = cropCanvas.getBoundingClientRect();
+        const clientX = (ev.touches ? ev.touches[0].clientX : ev.clientX);
+        const clientY = (ev.touches ? ev.touches[0].clientY : ev.clientY);
+        const x = (clientX - r.left) * (cropCanvas.width / r.width);
+        const y = (clientY - r.top ) * (cropCanvas.height / r.height);
+        return { x, y };
+      }
+
+      function redraw(){
+        // redraw overlay (we never draw the underlying image into the overlay — it sits underneath as <img>)
+        cropCtx.clearRect(0,0,cropCanvas.width,cropCanvas.height);
+        cropCtx.save();
+        cropCtx.globalCompositeOperation = 'source-over';
+        cropCtx.fillStyle = "rgba(0,0,0,0.45)";
+        cropCtx.fillRect(0,0,cropCanvas.width,cropCanvas.height);
+
+        if(start && end){
+          const x = Math.min(start.x,end.x)|0, y = Math.min(start.y,end.y)|0;
+          const w = Math.abs(end.x-start.x)|0, h = Math.abs(end.y-start.y)|0;
+
+          // punch hole in overlay to reveal underlying image
+          cropCtx.globalCompositeOperation = 'destination-out';
+          cropCtx.fillStyle = "rgba(0,0,0,1)";
+          cropCtx.fillRect(x, y, w, h);
+
+          // border for selection on top (drawn in normal composite)
+          cropCtx.globalCompositeOperation = 'source-over';
+          cropCtx.strokeStyle = "rgba(255,255,255,0.9)";
+          cropCtx.lineWidth = Math.max(2, Math.round(Math.min(cropCanvas.width, cropCanvas.height) / 300));
+          cropCtx.strokeRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        }
+        cropCtx.restore();
+      }
+
+      // handle pointer events (works for mouse/touch)
+      cropCanvas.onpointerdown = (ev) => { ev.preventDefault(); dragging = true; cropCanvas.setPointerCapture(ev.pointerId); start = getLoc(ev); end = null; redraw(); };
+      cropCanvas.onpointermove = (ev) => { if(!dragging) return; end = getLoc(ev); redraw(); };
+      cropCanvas.onpointerup = (ev) => { dragging = false; try{ cropCanvas.releasePointerCapture(ev.pointerId); }catch(e){} };
+
+      // Confirm crop: copy pixels from editCanvas (original) to new canvas sized to cropped region
+      confirmCropBtn.onclick = ()=>{
+        if(start && end){
+          const x = Math.min(start.x,end.x)|0, y = Math.min(start.y,end.y)|0;
+          const w = Math.abs(end.x-start.x)|0, h = Math.abs(end.y-start.y)|0;
+          if(w && h){
+            // copy region from editCanvas context (which is the authoritative pixel source)
+            const region = ctx.getImageData(x, y, w, h);
+            // resize editCanvas to new dimensions and put pixels
+            editCanvas.width = w; editCanvas.height = h;
+            ctx.putImageData(region, 0, 0);
+            // update preview
+            previewImg.src = editCanvas.toDataURL();
+            captureState();
+          }
+        }
+        // cleanup pointer handlers and hide crop
+        cropCanvas.onpointerdown = cropCanvas.onpointermove = cropCanvas.onpointerup = null;
+        cropSection.style.display = "none";
+        cropSection.setAttribute('aria-hidden', 'true');
+        sections.edit.classList.add("active");
+      };
+
+      cancelCropBtn.onclick = ()=>{
+        cropCanvas.onpointerdown = cropCanvas.onpointermove = cropCanvas.onpointerup = null;
+        cropSection.style.display = "none";
+        cropSection.setAttribute('aria-hidden', 'true');
+        sections.edit.classList.add("active");
+      };
+    };
+
+    okBtn.onclick = ()=> { editCanvas.toBlob(b=>{ currentBlob = b; previewImg.src = URL.createObjectURL(b); showSection(sections.preview); }); };
+    backPrev.onclick = ()=> showSection(sections.preview);
+
+    // UPLOAD (unchanged)
+    uploadBtn.onclick = async ()=>{
+      if(!currentBlob){ alert("Nothing to upload"); return; }
+      const name = document.getElementById("drawingName").value.trim();
+      if(!name){ alert("Enter a name."); return; }
+      const link = document.getElementById("tutorialLink").value.trim();
+      if(link && !/^(https?:\/\/)?(www\.)?(youtu\.be\/|youtube\.com\/watch\?v=).+/.test(link)){ alert("Invalid YouTube link."); return; }
+      let tags = document.getElementById("searchBox").value.split(",").map(t=>t.trim()).filter(Boolean);
+      if(!tags.length) tags=[name];
+      let materials = document.getElementById("materialsRequired").value.split(",").map(m=>m.trim()).filter(Boolean);
+      const artist = localStorage.getItem("currentUser") || "Unknown";
+
+      const reader = new FileReader();
+      reader.onprogress = e=> { if(e.lengthComputable) document.querySelector("#uploadProgress div").style.width = `${(e.loaded/e.total)*100}%`; };
+      reader.onload = async ()=>{
+        statusDiv.textContent = "Uploading...";
+        progress.style.display = "block";
+        try{
+          // optionally attach initial analytics fields (0 values) for compatibility
+          await addDoc(imagesRef, { image: reader.result, name, searchTags: tags, tutorialLink: link, materialsRequired: materials, timestamp: Date.now(), artist, views: 0, likes: 0, followers: 0 });
+          statusDiv.textContent = "Done uploading!";
+          await refreshGalleryFromServer();
+          // also refresh analysis list if it was initialized
+          if(analysisInitialized) { analysisInitialized = false; initAnalysisOnce(); }
+        } catch(err){
+          console.error(err); statusDiv.textContent = "Upload failed.";
+        } finally {
+          setTimeout(()=> progress.style.display = "none", 500);
+        }
+      };
+      reader.readAsDataURL(currentBlob);
+    };
+
+    // GALLERY logic (keeps stepwise progress)
+    let galleryInitialized = false;
+    let allDrawings = [];
+    let fuse = null;
+    const domMap = new Map();
+    let loadSessionId = 0;
+
+    async function initGalleryOnce(){
+      if(!galleryInitialized){ await refreshGalleryFromServer(); galleryInitialized = true; }
+      else applyGallerySearch();
+    }
+
+    async function refreshGalleryFromServer(){
+      loadSessionId++;
+      const sessionId = loadSessionId;
+
+      galleryGrid.innerHTML = "";
+      domMap.clear();
+      galleryLoading.style.display = "flex";
+      galleryProgressBar.style.width = "0%";
+
+      const user = localStorage.getItem("currentUser");
+      const snap = await getDocs(query(imagesRef, where("artist","==",user)));
+      allDrawings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      fuse = new Fuse(allDrawings, { keys: ["name","searchTags"], threshold: 0.4, includeMatches: true, includeScore: true });
+
+      allDrawings.forEach(data => {
+        data._tagFuse = new Fuse((data.searchTags||[]).slice(), { includeScore: true, threshold: 0.4 });
+
+        const item = document.createElement("div");
+        item.className = "gallery-item";
+        item.dataset.id = data.id;
+
+        const img = document.createElement("img");
+        img.src = data.image;
+        img.alt = data.name;
+
+        const title = document.createElement("div");
+        title.style.fontWeight = "600"; title.style.fontSize = "0.95rem"; title.style.marginTop = "8px";
+        title.textContent = data.name || "Untitled";
+
+        const tagsWrap = document.createElement("div");
+        tagsWrap.className = "tag-badges";
+        const bestTagEl = document.createElement("span"); bestTagEl.className = "best-tag";
+        bestTagEl.textContent = (data.searchTags && data.searchTags[0]) ? data.searchTags[0] : "";
+        tagsWrap.append(bestTagEl);
+
+        const btn = document.createElement("button");
+        btn.className = "delete-btn"; btn.textContent = "Delete";
+        btn.onclick = ()=> openDeleteModal(data.id, data.name || "Untitled");
+
+        item.append(img, title, tagsWrap, btn);
+
+        item._data = data;
+        item._bestTagEl = bestTagEl;
+
+        galleryGrid.append(item);
+        domMap.set(data.id, item);
+      });
+
+      // stepwise progress like previous implementation
+      const imgs = Array.from(galleryGrid.querySelectorAll("img"));
+      const total = imgs.length;
+      if(total === 0){
+        animateGalleryProgressTo(100, ()=> { if(sessionId === loadSessionId) galleryLoading.style.display = "none"; applyGallerySearch(); });
+        return;
+      }
+
+      let loaded = 0;
+      let currentPct = 0;
+      let animInterval = null;
+
+      function animateGalleryProgressTo(targetPct, doneCb){
+        clearInterval(animInterval);
+        animInterval = setInterval(()=>{
+          if(currentPct >= targetPct){
+            galleryProgressBar.style.width = targetPct + "%";
+            clearInterval(animInterval);
+            if(doneCb && targetPct === 100) doneCb();
+            return;
+          }
+          const step = Math.max(1, Math.ceil((targetPct - currentPct) / 6));
+          currentPct = Math.min(100, currentPct + step);
+          galleryProgressBar.style.width = currentPct + "%";
+          if(currentPct >= targetPct && doneCb && targetPct === 100) doneCb();
+        }, 30);
+      }
+
+      const readyQueue = [];
+      let processingQueue = false;
+      function enqueueMark(){ readyQueue.push(1); if(!processingQueue) processQueue(); }
+      function processQueue(){
+        processingQueue = true;
+        const next = readyQueue.shift();
+        if(next === undefined){ processingQueue = false; return; }
+        loaded++;
+        const pct = Math.round((loaded/total)*100);
+        animateGalleryProgressTo(pct, ()=>{});
+        if(loaded >= total){
+          setTimeout(()=> { if(sessionId === loadSessionId) animateGalleryProgressTo(100, ()=> { if(sessionId === loadSessionId) galleryLoading.style.display = "none"; }); }, 120);
+        }
+        setTimeout(()=> processQueue(), 120);
+      }
+
+      imgs.forEach(img => {
+        const handleReady = ()=>{ if(sessionId !== loadSessionId) return; enqueueMark(); };
+        if(img.complete && img.naturalWidth !== 0){ setTimeout(handleReady, 50); return; }
+        if(img.decode){ img.decode().then(handleReady).catch(()=> setTimeout(handleReady,50)); }
+        else {
+          const onDone = (ev)=>{ if(sessionId !== loadSessionId) return; if(img.dataset._counted) return; img.dataset._counted = "1"; setTimeout(handleReady, 30); img.removeEventListener("load", onDone); img.removeEventListener("error", onDone); };
+          img.addEventListener("load", onDone);
+          img.addEventListener("error", onDone);
+        }
+      });
+
+      setTimeout(()=> {
+        if(sessionId !== loadSessionId) return;
+        animateGalleryProgressTo(100, ()=> { if(sessionId === loadSessionId) galleryLoading.style.display = "none"; });
+      }, 10000);
+
+      applyGallerySearch();
+    }
+
+    function applyGallerySearch(){
+      if(!fuse) return;
+      const q = (gallerySearch.value || "").trim();
+      let orderedResults;
+      if(q === "") orderedResults = allDrawings.map(d => ({ item: d, score: 0 }));
+      else orderedResults = fuse.search(q).map(r => ({ item: r.item, score: r.score, matches: r.matches }));
+      const orderedIds = orderedResults.map(r => r.item.id);
+
+      orderedIds.forEach(id=>{
+        const el = domMap.get(id);
+        if(!el) return;
+        const data = el._data;
+        let bestTag = "";
+        if(q && data._tagFuse){
+          const tRes = data._tagFuse.search(q);
+          bestTag = tRes && tRes.length ? tRes[0].item : ((data.searchTags && data.searchTags[0]) || "");
+        } else {
+          bestTag = (data.searchTags && data.searchTags[0]) || "";
+        }
+        if(el._bestTagEl) el._bestTagEl.textContent = bestTag;
+        el.style.display = "";
+        galleryGrid.appendChild(el);
+      });
+
+      domMap.forEach((el,id)=>{
+        if(!orderedIds.includes(id)) el.style.display = "none";
+      });
+    }
+
+    gallerySearch.addEventListener("input", ()=>{
+      clearTimeout(gallerySearch._t);
+      gallerySearch._t = setTimeout(()=> applyGallerySearch(), 120);
+    });
+
+    // delete
+    function openDeleteModal(id,name){
+      deleteTargetId = id; confirmCheckbox.checked = false; confirmDeleteBtn.disabled = true;
+      deleteProgressTrack.style.display = "none"; deleteProgressBar.style.width = "0%";
+      deleteModalText.textContent = `Are you sure you want to delete "${name}"?`;
+      deleteModal.style.display = "flex";
+    }
+    confirmCheckbox.onchange = e => confirmDeleteBtn.disabled = !e.target.checked;
+    confirmDeleteBtn.onclick = async ()=>{
+      if(!deleteTargetId) return;
+      deleteProgressTrack.style.display = ""; deleteProgressBar.style.width = "8%";
+      try{
+        await deleteDoc(firestoreDoc(db,"images",deleteTargetId));
+        allDrawings = allDrawings.filter(d=>d.id !== deleteTargetId);
+        const el = domMap.get(deleteTargetId);
+        if(el && el.parentNode) el.parentNode.removeChild(el);
+        domMap.delete(deleteTargetId);
+        fuse = new Fuse(allDrawings, { keys:["name","searchTags"], threshold:0.4, includeMatches:true, includeScore:true });
+
+        // also remove from analysis list maps/lists and DOM if present
+        analysisAll = (analysisAll || []).filter(d=> d.id !== deleteTargetId);
+        if(analysisDomMap.has(deleteTargetId)){
+          const ael = analysisDomMap.get(deleteTargetId);
+          if(ael && ael.parentNode) ael.parentNode.removeChild(ael);
+          analysisDomMap.delete(deleteTargetId);
+        }
+
+        deleteProgressBar.style.width = "100%";
+        setTimeout(()=>{ deleteProgressTrack.style.display = "none"; deleteModal.style.display = "none"; }, 260);
+      }catch(err){
+        console.error("delete failed", err);
+        deleteProgressTrack.style.display = "none"; deleteModal.style.display = "none";
+      } finally { deleteTargetId = null; }
+    };
+    cancelDeleteBtn.onclick = ()=> deleteModal.style.display = "none";
+
+    async function forceRefreshGallery(){ galleryInitialized = false; await initGalleryOnce(); }
+
+    // Instructions modal controls
+    instructionsBtn.onclick = ()=> instructionsModal.style.display = "flex";
+    closeInstr.onclick = ()=> instructionsModal.style.display = "none";
+
+    /*******************************
+     * ANALYSIS SCREEN IMPLEMENTATION
+     *******************************/
+    let analysisInitialized = false;
+    let analysisAll = [];
+    let analysisFuse = null;
+    const analysisDomMap = new Map();
+    let analysisLoadSession = 0;
+
+    function initAnalysisOnce(){
+      if(!analysisInitialized){ refreshAnalysisFromServer().then(()=> analysisInitialized = true); }
+      else applyAnalysisSearch();
+    }
+
+    async function refreshAnalysisFromServer(){
+      analysisLoadSession++;
+      const session = analysisLoadSession;
+      analysisGrid.innerHTML = "";
+      analysisDomMap.clear();
+      analysisLoading.style.display = "flex";
+      analysisProgressBar.style.width = "0%";
+
+      const user = localStorage.getItem("currentUser");
+      const snap = await getDocs(query(imagesRef, where("artist","==",user)));
+      analysisAll = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      analysisFuse = new Fuse(analysisAll, { keys: ["name","searchTags"], threshold: 0.4, includeMatches: true });
+
+      // build items similar to gallery but with "Delete" then "Analyze" buttons
+      analysisAll.forEach(data => {
+        data._tagFuse = new Fuse((data.searchTags||[]).slice(), { includeScore: true, threshold: 0.4 });
+
+        const item = document.createElement("div");
+        item.className = "gallery-item";
+        item.dataset.id = data.id;
+
+        const img = document.createElement("img");
+        img.src = data.image;
+        img.alt = data.name;
+
+        const title = document.createElement("div");
+        title.style.fontWeight = "600"; title.style.fontSize = "0.95rem"; title.style.marginTop = "8px";
+        title.textContent = data.name || "Untitled";
+
+        const tagsWrap = document.createElement("div");
+        tagsWrap.className = "tag-badges";
+        const bestTagEl = document.createElement("span"); bestTagEl.className = "best-tag";
+        bestTagEl.textContent = (data.searchTags && data.searchTags[0]) ? data.searchTags[0] : "";
+        tagsWrap.append(bestTagEl);
+
+        // OLD delete button (kept and placed before analyze button)
+        const delBtn = document.createElement("button");
+        delBtn.className = "delete-btn";
+        delBtn.textContent = "Delete";
+        delBtn.onclick = ()=> openDeleteModal(data.id, data.name || "Untitled");
+
+        // Analyze button (opens separate modal)
+        const analyzeBtn = document.createElement("button");
+        analyzeBtn.className = "analyze-btn";
+        analyzeBtn.textContent = "Analyze";
+        analyzeBtn.onclick = ()=> openAnalysisFor(data.id);
+
+        // append in order: delete then analyze (delete before analysis)
+        item.append(img, title, tagsWrap, delBtn, analyzeBtn);
+
+        item._data = data;
+        item._bestTagEl = bestTagEl;
+
+        analysisGrid.append(item);
+        analysisDomMap.set(data.id, item);
+      });
+
+      // simple progress animation like gallery
+      const imgs = Array.from(analysisGrid.querySelectorAll("img"));
+      const total = imgs.length;
+      if(total === 0){
+        animateAnalysisProgressTo(100, ()=> { if(session === analysisLoadSession) analysisLoading.style.display = "none"; applyAnalysisSearch(); });
+        return;
+      }
+
+      let loaded = 0;
+      let currentPct = 0;
+      let animInterval = null;
+      function animateAnalysisProgressTo(targetPct, doneCb){
+        clearInterval(animInterval);
+        animInterval = setInterval(()=>{
+          if(currentPct >= targetPct){
+            analysisProgressBar.style.width = targetPct + "%";
+            clearInterval(animInterval);
+            if(doneCb && targetPct === 100) doneCb();
+            return;
+          }
+          const step = Math.max(1, Math.ceil((targetPct - currentPct) / 6));
+          currentPct = Math.min(100, currentPct + step);
+          analysisProgressBar.style.width = currentPct + "%";
+          if(currentPct >= targetPct && doneCb && targetPct === 100) doneCb();
+        }, 30);
+      }
+
+      const readyQueue = [];
+      let processingQueue = false;
+      function enqueueMark(){ readyQueue.push(1); if(!processingQueue) processQueue(); }
+      function processQueue(){
+        processingQueue = true;
+        const next = readyQueue.shift();
+        if(next === undefined){ processingQueue = false; return; }
+        loaded++;
+        const pct = Math.round((loaded/total)*100);
+        animateAnalysisProgressTo(pct, ()=>{});
+        if(loaded >= total){
+          setTimeout(()=> { if(session === analysisLoadSession) animateAnalysisProgressTo(100, ()=> { if(session === analysisLoadSession) analysisLoading.style.display = "none"; }); }, 120);
+        }
+        setTimeout(()=> processQueue(), 120);
+      }
+
+      imgs.forEach(img => {
+        const handleReady = ()=>{ if(session !== analysisLoadSession) return; enqueueMark(); };
+        if(img.complete && img.naturalWidth !== 0){ setTimeout(handleReady, 50); return; }
+        if(img.decode){ img.decode().then(handleReady).catch(()=> setTimeout(handleReady,50)); }
+        else {
+          const onDone = (ev)=>{ if(session !== analysisLoadSession) return; if(img.dataset._counted) return; img.dataset._counted = "1"; setTimeout(handleReady, 30); img.removeEventListener("load", onDone); img.removeEventListener("error", onDone); };
+          img.addEventListener("load", onDone);
+          img.addEventListener("error", onDone);
+        }
+      });
+
+      setTimeout(()=> {
+        if(session !== analysisLoadSession) return;
+        animateAnalysisProgressTo(100, ()=> { if(session === analysisLoadSession) analysisLoading.style.display = "none"; });
+      }, 10000);
+
+      applyAnalysisSearch();
+    }
+
+    function applyAnalysisSearch(){
+      if(!analysisFuse) return;
+      const q = (analysisSearch.value || "").trim();
+      let orderedResults;
+      if(q === "") orderedResults = analysisAll.map(d => ({ item: d, score: 0 }));
+      else orderedResults = analysisFuse.search(q).map(r => ({ item: r.item, score: r.score, matches: r.matches }));
+      const orderedIds = orderedResults.map(r => r.item.id);
+
+      orderedIds.forEach(id=>{
+        const el = analysisDomMap.get(id);
+        if(!el) return;
+        const data = el._data;
+        let bestTag = "";
+        if(q && data._tagFuse){
+          const tRes = data._tagFuse.search(q);
+          bestTag = tRes && tRes.length ? tRes[0].item : ((data.searchTags && data.searchTags[0]) || "");
+        } else {
+          bestTag = (data.searchTags && data.searchTags[0]) || "";
+        }
+        if(el._bestTagEl) el._bestTagEl.textContent = bestTag;
+        el.style.display = "";
+        analysisGrid.appendChild(el);
+      });
+
+      analysisDomMap.forEach((el,id)=>{
+        if(!orderedIds.includes(id)) el.style.display = "none";
+      });
+    }
+
+    analysisSearch.addEventListener("input", ()=>{
+      clearTimeout(analysisSearch._t);
+      analysisSearch._t = setTimeout(()=> applyAnalysisSearch(), 120);
+    });
+
+    // Helpers: obtain series for views/likes by date.
+    function buildSeriesFromData(data){
+      // If document has analytics array of {date,views,likes} use it.
+      if(Array.isArray(data.analytics) && data.analytics.length){
+        // map to sorted array by date (ms)
+        const arr = data.analytics.map(a => ({ date: (typeof a.date === "number" ? a.date : Date.parse(a.date)), views: Number(a.views||0), likes: Number(a.likes||0) }));
+        arr.sort((a,b)=> a.date - b.date);
+        return arr;
+      }
+
+      // If analyticsHistory exists (alternative name)
+      if(Array.isArray(data.analyticsHistory) && data.analyticsHistory.length){
+        const arr = data.analyticsHistory.map(a => ({ date: (typeof a.date === "number" ? a.date : Date.parse(a.date)), views: Number(a.views||0), likes: Number(a.likes||0) }));
+        arr.sort((a,b)=> a.date - b.date);
+        return arr;
+      }
+
+      // If only totals present (views, likes) - create deterministic multi-day series (7 days) with ramp to total.
+      const totalViews = Number(data.views || 0);
+      const totalLikes = Number(data.likes || 0);
+      const days = 7;
+      const now = Date.now();
+      const base = data.timestamp ? Number(data.timestamp) : (now - (days-1) * 24*3600*1000);
+      const perDayViews = Math.floor(totalViews / days);
+      const perDayLikes = Math.floor(totalLikes / days);
+      const arr = [];
+      for(let i=0;i<days;i++){
+        const date = base + i * 24*3600*1000;
+        // distribute remainder towards later days for more realistic shape
+        const v = perDayViews + Math.floor((i / days) * (totalViews - perDayViews*days));
+        const l = perDayLikes + Math.floor((i / days) * (totalLikes - perDayLikes*days));
+        arr.push({ date, views: Math.max(0,v), likes: Math.max(0,l) });
+      }
+      return arr;
+    }
+
+    // Recommendation logic: creative but simple rules
+    function analyzeRecommendation(series, meta){
+      // series: array of {date,views,likes} sorted
+      const totalViews = series.reduce((s,x)=> s + (x.views||0), 0);
+      const totalLikes = series.reduce((s,x)=> s + (x.likes||0), 0);
+      const latest = series[series.length-1] || { views:0, likes:0, date: Date.now() };
+      const uploadTime = meta.timestamp ? Number(meta.timestamp) : series[0] ? series[0].date : Date.now();
+      const ageHours = (Date.now() - uploadTime) / (1000*60*60);
+
+      // compute trend: compare average of last 2 days vs previous 2 days (if available)
+      let trend = 0; // positive trending means increase in views
+      if(series.length >= 4){
+        const n = series.length;
+        const lastAvg = (series[n-1].views + series[n-2].views) / 2;
+        const prevAvg = (series[n-3].views + series[n-4].views) / 2;
+        trend = (lastAvg - prevAvg) / (prevAvg || 1);
+      } else if(series.length >= 2){
+        const n = series.length;
+        trend = (series[n-1].views - series[0].views) / (series[0].views || 1);
+      }
+
+      const convRate = totalViews ? (totalLikes / totalViews) : 0;
+
+      // rules
+      if(ageHours < 24 && totalViews < 20 && totalLikes < 5){
+        return { text: "Recently uploaded — not enough data yet. Wait to collect more interactions (at least a few days).", tag: "wait" };
+      }
+      if(totalViews >= 100 && convRate >= 0.06 && trend > 0){
+        return { text: "Good engagement — viewers like this content. Consider promoting it further.", tag: "good" };
+      }
+      if(convRate >= 0.02 && trend > 0){
+        return { text: "Moderate engagement. Improve presentation (title/tags/thumbnail) and promote to increase exposure.", tag: "improve" };
+      }
+      if(trend < -0.2 || convRate < 0.01){
+        return { text: "Low engagement and possible decline. Consider improving the image, retagging, or creating a short tutorial to attract viewers.", tag: "improve" };
+      }
+      return { text: "Data is too sparse to be decisive — keep monitoring and promote gradually.", tag: "wait" };
+    }
+
+    // open analysis for a specific id (shows modal)
+    async function openAnalysisFor(id){
+      const data = analysisAll.find(d=> d.id === id) || allDrawings.find(d=> d.id === id);
+      if(!data) return alert("Item not found for analysis");
+      // ensure modal display
+      analysisModal.style.display = "flex";
+      analysisImg.src = data.image;
+      analysisTitle.textContent = data.name || "Untitled";
+      analysisUploaded.textContent = `Uploaded: ${data.timestamp ? new Date(Number(data.timestamp)).toLocaleString() : "Unknown"}`;
+
+      // prepare series
+      const series = buildSeriesFromData(data); // sorted
+      const labels = series.map(s => (new Date(s.date)).toLocaleDateString());
+      const viewsData = series.map(s => s.views || 0);
+      const likesData = series.map(s => s.likes || 0);
+
+      // compute totals and metrics
+      const totalViews = viewsData.reduce((a,b)=>a+b,0);
+      const totalLikes = likesData.reduce((a,b)=>a+b,0);
+      const followers = Number(data.followers || 0);
+      const convPercent = totalViews ? Math.round((totalLikes/totalViews)*10000)/100 : 0;
+
+      mViews.textContent = totalViews;
+      mLikes.textContent = totalLikes;
+      mFollowers.textContent = followers;
+      mConv.textContent = convPercent + "%";
+
+      // compute recommendation
+      const rec = analyzeRecommendation(series, data);
+      analysisRecommendation.textContent = `Recommendation: ${rec.text}`;
+
+      // build/update line chart (views + likes)
+      if(lineChart) { try { lineChart.destroy(); } catch(e){} lineChart = null; }
+      if(pieChart) { try { pieChart.destroy(); } catch(e){} pieChart = null; }
+
+      // line chart config
+      const lineCtx = document.getElementById("lineChart").getContext("2d");
+      lineChart = new Chart(lineCtx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Views", data: viewsData, fill: false, tension: 0.3, borderWidth: 2, borderColor: 'rgba(43,140,255,0.9)', pointRadius: 3 },
+            { label: "Likes", data: likesData, fill: false, tension: 0.3, borderWidth: 2, borderColor: 'rgba(255,126,107,0.95)', pointRadius: 3 }
+          ]
+        },
+        options: {
+          animation: { duration: 1200, easing: 'easeOutQuart' },
+          plugins: { legend: { position: 'top' } },
+          scales: {
+            x: { display: true },
+            y: { beginAtZero: true, ticks: { precision: 0 } }
+          }
+        }
+      });
+
+      // pie chart config (views vs likes totals)
+      const pieCtx = document.getElementById("pieChart").getContext("2d");
+      pieChart = new Chart(pieCtx, {
+        type: "pie",
+        data: {
+          labels: ["Views", "Likes"],
+          datasets: [{ data: [totalViews, totalLikes], borderWidth: 0 }]
+        },
+        options: {
+          animation: { duration: 900, easing: 'easeOutCubic' },
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+
+      analysisModal.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    closeAnalysisBtn.onclick = ()=> {
+      analysisModal.style.display = "none";
+      if(lineChart){ lineChart.destroy(); lineChart = null; }
+      if(pieChart){ pieChart.destroy(); pieChart = null; }
+    };
+    // also allow click outside modal to close
+    analysisModal.addEventListener('click', (e)=> { if(e.target === analysisModal) closeAnalysisBtn.click(); });
+
+    shareTipsBtn.onclick = ()=> {
+      alert("Share Tips:\n\n. Post on social media with relevant hashtags and tags.\n. Add a short tutorial / timelapse to increase watch time.\n. Share in relevant groups and art communities.\n. Pin the image on your profile for a few days.");
+    };
+    improveTipsBtn.onclick = ()=> {
+      alert("Improve Tips:\n\n. Improve title and first tag (make it searchable).\n. Add a short descriptive tutorial link or materials list.\n. Use a clearer thumbnail / crop that highlights the subject.\n. Re-upload after polishing lighting and composition if views are very low.");
+    };
+
+    // allow external refresh for analysis (if gallery uploads changed)
+    async function forceRefreshAnalysis(){ analysisInitialized = false; await initAnalysisOnce(); }
+
+    // End of Analysis code
+
+  </script>
+</body>
+</html>
